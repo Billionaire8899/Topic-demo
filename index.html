@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>个人选题库 · 模拟演示</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 64px 20px;
+      background: #edf4ef;
+      color: #203e38;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    main {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 36px;
+      background: #f8fbf7;
+      border: 1px solid #c1d6cb;
+      border-radius: 20px;
+    }
+    h1 { margin: 0; font-size: clamp(24px, 5vw, 32px); letter-spacing: -1px; }
+    .intro { margin: 12px 0 32px; color: #526e62; }
+    label { display: block; margin-bottom: 10px; font-weight: 600; }
+    .input-row { display: flex; gap: 10px; }
+    input {
+      flex: 1;
+      min-width: 0;
+      padding: 13px 14px;
+      border: 1px solid #9bbcae;
+      border-radius: 10px;
+      font: inherit;
+    }
+    button {
+      padding: 13px 22px;
+      border: 0;
+      border-radius: 10px;
+      background: #287568;
+      color: #fff;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #1e5a50; }
+    input:focus-visible, button:focus-visible { outline: 3px solid #88b7a3; outline-offset: 3px; }
+    h2 { margin: 32px 0 14px; font-size: 18px; }
+    ul { margin: 0; padding: 0; min-height: 48px; list-style: none; }
+    li { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid #c1d6cb; overflow-wrap: anywhere; }
+    li[hidden] { display: none; }
+    .search-input { width: 100%; margin-bottom: 16px; }
+    .export-button { margin-bottom: 16px; }
+    .topic-text { flex: 1; min-width: 0; }
+    .delete-button, .edit-button { flex-shrink: 0; padding: 6px 12px; font-size: 14px; }
+    .topic-editor { display: flex; flex: 1; min-width: 0; flex-wrap: wrap; gap: 8px; }
+    .topic-editor input { flex-basis: 100%; }
+    .edit-message { flex-basis: 100%; margin: 0; font-size: 14px; }
+    @media (max-width: 480px) {
+      body { padding: 24px 16px; }
+      main { padding: 24px 20px; }
+      button { padding-inline: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>TOPIC DATABASE</h1>
+    <p class="intro">模拟演示：请只使用虚构选题，不要填写真实资料。记录只保存在你当前的浏览器里，不会与其他人共享。</p>
+    <form id="topic-form">
+      <label for="topic-input">输入选题</label>
+      <div class="input-row">
+        <input id="topic-input" type="text" placeholder="例如：周五写什么" autocomplete="off">
+        <button type="submit">添加</button>
+      </div>
+    </form>
+    <section aria-labelledby="list-title">
+      <h2 id="list-title">选题列表</h2>
+      <button id="export-topics" class="edit-button export-button" type="button">导出选题</button>
+      <label for="topic-search">搜索标题</label>
+      <input id="topic-search" class="search-input" type="search" placeholder="输入标题关键词，例如：口播" autocomplete="off">
+      <p id="storage-message" class="intro" role="alert" hidden></p>
+      <p id="search-message" class="intro" role="status" hidden>没有找到选题</p>
+      <ul id="topic-list" aria-live="polite"></ul>
+    </section>
+  </main>
+  <script>
+    const form = document.getElementById('topic-form');
+    const input = document.getElementById('topic-input');
+    const list = document.getElementById('topic-list');
+    const searchInput = document.getElementById('topic-search');
+    const searchMessage = document.getElementById('search-message');
+    const storageMessage = document.getElementById('storage-message');
+    const exportButton = document.getElementById('export-topics');
+    const storageKey = 'topic-database-demo.topics';
+    let topics = ['模拟：周五口播选题', '模拟：图文封面思路', '模拟：周五口播选题'];
+    let storageAvailable = true;
+    let topicsLoaded = false;
+
+    function filterTopics() {
+      const query = searchInput.value;
+      let matches = 0;
+      for (const item of list.children) {
+        const title = item.querySelector('.topic-text').textContent;
+        item.hidden = !title.includes(query);
+        if (!item.hidden) matches++;
+      }
+      searchMessage.hidden = query === '' || matches > 0;
+    }
+
+    function showStorageError(message) {
+      storageAvailable = false;
+      storageMessage.textContent = message;
+      storageMessage.hidden = false;
+    }
+
+    function saveTopics(nextTopics) {
+      if (!storageAvailable) return false;
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(nextTopics));
+      } catch {
+        showStorageError('保存失败，原列表和输入内容已保留，已暂停添加、删除和编辑。请先记下尚未保存的输入，再检查浏览器的保存权限或剩余空间。');
+        return false;
+      }
+      topics = nextTopics;
+      return true;
+    }
+
+    function appendTopic(topic) {
+      const item = document.createElement('li');
+      const text = document.createElement('span');
+      text.className = 'topic-text';
+      text.textContent = topic;
+
+      const deleteButton = document.createElement('button');
+      deleteButton.type = 'button';
+      deleteButton.className = 'delete-button';
+      deleteButton.textContent = '删除';
+      deleteButton.addEventListener('click', function () {
+        const position = Array.from(list.children).indexOf(item);
+        const nextTopics = topics.slice();
+        nextTopics.splice(position, 1);
+        if (!saveTopics(nextTopics)) return;
+        item.remove();
+        filterTopics();
+      });
+
+      const editButton = document.createElement('button');
+      editButton.type = 'button';
+      editButton.className = 'edit-button';
+      editButton.textContent = '编辑';
+      editButton.addEventListener('click', function () {
+        if (!storageAvailable) return;
+        const editor = document.createElement('div');
+        editor.className = 'topic-editor';
+        const titleInput = document.createElement('input');
+        titleInput.type = 'text';
+        titleInput.value = text.textContent;
+        titleInput.setAttribute('aria-label', '修改选题标题');
+        const saveButton = document.createElement('button');
+        saveButton.type = 'button';
+        saveButton.className = 'edit-button';
+        saveButton.textContent = '保存';
+        const cancelButton = document.createElement('button');
+        cancelButton.type = 'button';
+        cancelButton.className = 'edit-button';
+        cancelButton.textContent = '取消';
+        const message = document.createElement('p');
+        message.className = 'edit-message';
+        message.setAttribute('role', 'alert');
+        message.hidden = true;
+
+        function closeEditor() {
+          editor.remove();
+          text.hidden = false;
+          editButton.hidden = false;
+          deleteButton.hidden = false;
+          editButton.focus();
+        }
+
+        saveButton.addEventListener('click', function () {
+          const title = titleInput.value.trim();
+          if (!title) {
+            message.textContent = '请填写选题标题，原来的标题尚未修改。';
+            message.hidden = false;
+            titleInput.focus();
+            return;
+          }
+          const position = Array.from(list.children).indexOf(item);
+          const nextTopics = topics.slice();
+          nextTopics[position] = title;
+          if (!saveTopics(nextTopics)) return;
+          text.textContent = title;
+          closeEditor();
+          filterTopics();
+        });
+        cancelButton.addEventListener('click', closeEditor);
+        editor.appendChild(titleInput);
+        editor.appendChild(saveButton);
+        editor.appendChild(cancelButton);
+        editor.appendChild(message);
+        text.hidden = true;
+        editButton.hidden = true;
+        deleteButton.hidden = true;
+        item.appendChild(editor);
+        titleInput.focus();
+      });
+
+      item.appendChild(text);
+      item.appendChild(editButton);
+      item.appendChild(deleteButton);
+      list.appendChild(item);
+    }
+
+    function loadTopics() {
+      try {
+        const saved = localStorage.getItem(storageKey);
+        if (saved !== null) {
+          const savedTopics = JSON.parse(saved);
+          if (!Array.isArray(savedTopics) || !savedTopics.every(topic => typeof topic === 'string')) {
+            throw new Error('Invalid saved topics');
+          }
+          topics = savedTopics;
+        }
+      } catch {
+        showStorageError('无法读取已保存的选题，或保存记录的格式不正确。原记录未被清空或覆盖，已暂停添加、删除和编辑，请先检查浏览器的保存权限和原记录。');
+        return;
+      }
+      topicsLoaded = true;
+      topics.forEach(appendTopic);
+      filterTopics();
+    }
+
+    searchInput.addEventListener('input', filterTopics);
+    exportButton.addEventListener('click', function () {
+      if (!topicsLoaded) {
+        storageMessage.textContent = '无法导出：尚未成功读取完整的选题记录。请先检查浏览器保存权限和原记录，原数据没有改动。';
+        storageMessage.hidden = false;
+        return;
+      }
+      const now = new Date();
+      const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+      const file = new Blob([JSON.stringify(topics, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(file);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'topic-database-demo-' + date + '.json';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    });
+    loadTopics();
+
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      const topic = input.value.trim();
+      if (!topic) return;
+      if (!saveTopics([...topics, topic])) return;
+      appendTopic(topic);
+      filterTopics();
+      input.value = '';
+      input.focus();
+    });
+  </script>
+</body>
+</html>
